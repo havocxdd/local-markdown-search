@@ -48,3 +48,28 @@ class LocalSearchTests(unittest.TestCase):
         with self.assertRaises(SearchError):index(self.root,self.db)
         with sqlite3.connect(self.db) as conn:
             self.assertEqual(conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall(),[("unrelated",)])
+
+    def test_unicode_filename_and_accent_insensitive_search(self):
+        # unicode61 remove_diacritics 2 performs full diacritic folding on SQLite >= 3.27.0.
+        cafe_dir=self.root/"café"
+        cafe_dir.mkdir()
+        (cafe_dir/"résumé.md").write_text("# Café Résumé\nA naïve guide to crème brûlée.",encoding="utf-8")
+        korean_dir=self.root/"메모"
+        korean_dir.mkdir()
+        (korean_dir/"서울.md").write_text("# 서울 커피\n북촌에서 마신 따뜻한 드립 커피.",encoding="utf-8")
+
+        self.assertEqual(index(self.root,self.db)["indexed"],4)
+
+        for query in ("cafe","café","resume","résumé","naive","naïve","creme brulee","crème brûlée"):
+            with self.subTest(query=query):
+                rows=search(self.db,query)
+                self.assertEqual(len(rows),1)
+                self.assertEqual(rows[0]["path"],"café/résumé.md")
+                self.assertEqual(rows[0]["title"],"Café Résumé")
+
+        for query in ("서울","드립"):
+            with self.subTest(query=query):
+                rows=search(self.db,query)
+                self.assertEqual(len(rows),1)
+                self.assertEqual(rows[0]["path"],"메모/서울.md")
+                self.assertEqual(rows[0]["title"],"서울 커피")
